@@ -1,8 +1,8 @@
 # Lyrics Helper
 
-A small macOS menu-bar app that shows time-synced lyrics, line by line, for whatever
-Apple's Music app is playing — including DRM-protected purchases, because Music does the
-playing and the helper only reads the song and position. No Apple Music subscription needed.
+LyricsHelper is a free, vibe-coded, open-source macOS menu-bar app that shows time-synced
+lyrics, line by line, for whatever Apple's Music app is playing — including DRM-protected
+purchases, because Music does the playing and the helper only reads the song and position.
 
 ## How it finds lyrics ("bring your own lyrics")
 
