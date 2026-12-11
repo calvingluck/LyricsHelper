@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>Lyrics Helper</string>
+	<key>CFBundleDisplayName</key>
+	<string>Lyrics Helper</string>
+	<key>CFBundleIdentifier</key>
+	<string>local.lyricshelper.app</string>
+	<key>CFBundleExecutable</key>
+	<string>LyricsHelper</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.4</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Only when you choose “Check Timing While I Listen”: Lyrics Helper listens to Music while you play the song, to check where the lyrics are sung. The audio stays in memory and is never saved.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Lyrics Helper reads which song Music is playing and how far along it is, to highlight the matching lyric line. It never changes playback or your library.</string>
+</dict>
+</plist>
