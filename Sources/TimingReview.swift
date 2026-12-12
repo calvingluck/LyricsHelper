@@ -52,6 +52,17 @@ struct TimingCheck: Identifiable {
     }
     var shiftOK: Bool { listenReason.isEmpty && mapping != nil }
 
+    /// The fix "Accept All Recommendations" applies when both are offered: Shift for a constant
+    /// offset (keeps every line's spacing, including lines the check couldn't hear), Re-time when
+    /// the timing drifts (a two-point stretch can't follow a song whose timing varies).
+    enum Fix { case shift, retime }
+    var recommended: Fix? {
+        guard verdict == "off" else { return nil }
+        if retimeFile != nil && (!shiftOK || drifts) { return .retime }
+        if shiftOK { return .shift }
+        return nil
+    }
+
     /// One reading to explain in words: the middle if there is one, else the start or end.
     var example: (Double, Double, String)? {
         for (t, v, text) in [(middleLRC, middle, middleText), (startLRC, start, startText), (endLRC, end, endText)] {
@@ -100,6 +111,14 @@ final class TimingReviewModel: ObservableObject {
     var retime: (String) -> Void = { _ in }
     var ignore: (String) -> Void = { _ in }
     var refresh: () -> Void = {}
+    var acceptAll: () -> Void = {}
+    @Published var bulkMessage = ""
+
+    /// Rows in the current tab that "Accept All Recommendations" would change.
+    var acceptable: [TimingCheck] {
+        guard search.isEmpty, group == .shift || group == .retime else { return [] }
+        return items.filter { $0.group == group && $0.state == .pending && $0.recommended != nil }
+    }
 
     /// With a search, every group is searched (so a song can't hide in another tab).
     var shown: [TimingCheck] {
@@ -135,6 +154,17 @@ struct TimingReviewView: View {
                     .textFieldStyle(.roundedBorder).frame(width: 180)
                 Spacer()
                 Button("Refresh") { model.refresh() }.help("Read the latest results from the background worker")
+            }
+            if model.search.isEmpty && (model.group == .shift || model.group == .retime) {
+                HStack {
+                    Button("Accept All Recommendations (\(model.acceptable.count))") { model.acceptAll() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.acceptable.isEmpty)
+                        .help("Applies the highlighted fix on every song still waiting in this tab: Shift for a constant offset, Re-time when the timing drifts. Each file as it was is kept; Undo on a row restores it exactly.")
+                    if !model.bulkMessage.isEmpty {
+                        Text(model.bulkMessage).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }
             }
             Text(model.summary).font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -195,11 +225,11 @@ struct TimingReviewView: View {
             switch c.state {
             case .pending:
                 if c.retimeFile != nil {
-                    Button("Re-time") { model.retime(c.id) }
+                    fixButton("Re-time", recommended: c.recommended == .retime) { model.retime(c.id) }
                         .help("Re-time to this recording: the same words, each line placed where it was heard (\(Int(c.placed * 100))% of lines heard). Undo restores the file exactly.")
                 }
                 if c.verdict == "off" && c.shiftOK {
-                    Button(c.drifts ? "Shift & Stretch" : "Shift") { model.accept(c.id) }
+                    fixButton(c.drifts ? "Shift & Stretch" : "Shift", recommended: c.recommended == .shift) { model.accept(c.id) }
                         .help(c.mapping?.1 ?? "")
                 } else if c.verdict == "off" && c.retimeFile == nil {
                     Text("Listen first").foregroundStyle(.secondary)
@@ -221,6 +251,15 @@ struct TimingReviewView: View {
             }
         }
         .padding(.vertical, 3)
+    }
+
+    /// The recommended fix is drawn prominent (what Accept All applies) when a row offers two.
+    @ViewBuilder func fixButton(_ title: String, recommended: Bool, action: @escaping () -> Void) -> some View {
+        if recommended {
+            Button(title, action: action).buttonStyle(.borderedProminent)
+        } else {
+            Button(title, action: action)
+        }
     }
 
     @ViewBuilder func offset(_ label: String, _ v: Double?, at t: Double?, _ c: TimingCheck) -> some View {
@@ -460,6 +499,32 @@ extension AppDelegate {
                 r.items[i].state = .failed
                 r.items[i].message = error.localizedDescription
             }
+        }
+        r.acceptAll = { [weak r] in
+            guard let r else { return }
+            let todo = r.acceptable
+            guard !todo.isEmpty else { return }
+            let shifts = todo.filter { $0.recommended == .shift }.count
+            let retimes = todo.count - shifts
+            let a = NSAlert()
+            a.messageText = "Accept all \(todo.count) recommendations in this tab?"
+            a.informativeText = [shifts > 0 ? "\(shifts) shifted" : nil, retimes > 0 ? "\(retimes) re-timed" : nil]
+                .compactMap { $0 }.joined(separator: ", ")
+                + ". Each lyrics file as it was is kept; Undo on a row restores it exactly."
+            a.addButton(withTitle: "Accept All")
+            a.addButton(withTitle: "Cancel")
+            guard a.runModal() == .alertFirstButtonReturn else { return }
+            for c in todo {
+                if c.recommended == .retime { r.retime(c.id) } else { r.accept(c.id) }
+            }
+            let ids = Set(todo.map(\.id))
+            let done = r.items.filter { ids.contains($0.id) && $0.state == .accepted }.count
+            let stale = r.items.filter { ids.contains($0.id) && $0.state == .stale }.count
+            let failed = r.items.filter { ids.contains($0.id) && $0.state == .failed }.count
+            r.bulkMessage = "✓ \(done) fixed"
+                + (stale > 0 ? ", \(stale) skipped (file changed since the check)" : "")
+                + (failed > 0 ? ", \(failed) failed (see the red rows)" : "")
+                + (done < todo.count ? "" : ".")
         }
         if timingWindow == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 620),
