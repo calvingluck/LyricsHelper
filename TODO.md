@@ -70,6 +70,17 @@
   self-calibrate from songs with both hand and auto syncs. User plans to use automatic sync
   for most songs; revisit after the capture test (Crazy Train) only if they ask.
 
+### Timing Check Results: "Listen first" tab (saved for later 2026-12-12)
+- "One shift fixes it" and "Re-time" are done: the user reviewed every result (all within a few
+  tenths of a second) and applied them with Accept All Recommendations (commit b9dc75c).
+- Left: the "Listen first" songs, which no automatic fix covers. From the re-check, about 15
+  drift (start, middle and end disagree), 6 are timed to another version (the .lrc runs past the
+  song's end), 3 constant offsets too few lines were heard for, plus live recordings and songs
+  measured at one end only (not re-checked).
+- Possible routes: ▶ and hand sync (Option-click); Better Lyrics (mark wrong → better.py tries
+  other LRCLIB candidates), most promising for "other version"; re-run recheck.py with Demucs
+  vocals for the low-heard ones; Stage 2 hand editor (key-press timing) if those fail.
+
 ## Suggest lyric corrections from what's heard (tested 2026-12-06; ✅ built same day: ♫ → Suggest Lyric Fixes, swear-only default + all-words option)
 
 Idea (user): Glamorous (Fergie, protected .m4p) shows radio-edit words ("take yo' broke broke
