@@ -105,6 +105,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var timingWindow: NSWindow?
     let better = BetterModel()
     var betterWindow: NSWindow?
+    let songMap = SongMapModel()
+    var songMapWindow: NSWindow?
 
     func updateVisibility() {
         let show = wantWindow && (!autoHide || isPlaying || model.fullMode)
@@ -492,6 +494,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(suggestItem())
         menu.addItem(musicLyricsItem())
         menu.addItem(betterItem())
+        menu.addItem(menuItem("Song Map…", #selector(showSongMap)))
         menu.addItem(workerItem())
 
         menu.addItem(.separator())

@@ -108,6 +108,25 @@ song's music. Personal listening only. Decided 2026-12-12. Mockups:
   removed" (Demucs) as well as the full mix. Non-dance styles need a short "what to listen for"
   explanation (tap along; loud click on the ONE, never on the snare crack).
 
+## Step 3: Song Map (done 2026-12-12, user tried it: "everything functions as described")
+
+- `tools/songmap.py PID [PATH ARTIST TITLE] [--force]` writes `Mashup/recipes/<pid>.json`: beats,
+  key, checks, 4-beat bars (2-beat bars are paired, choosing the pairing where lines start on bar
+  lines), lyric line times with repeat groups (fuzzy: SequenceMatcher ≥ 0.75), sections (runs of
+  repeated lines = Chorus; neighbouring runs merge; 4+ bars without singing = Break), scored
+  loops (seam = 0.45 chords + 0.35 rhythm + 0.2 level of the bar after the loop vs its first bar;
+  only loops above the song's median seam; a line may start a beat early or end a beat late),
+  loudness curve, lyric-timing status (fixed / ok / off / not checked), source checksum. No lyric
+  text in the recipe. The user's `decisions` survive a re-analysis.
+- `Sources/SongMap.swift`: menu "Song Map…" for the playing song; analyses automatically when
+  there's no recipe; lanes (sections, lyric lines, loudness, bars, loops); click = play in Music
+  from there; ▶ loops from the file with AVAudioEngine (sample-exact); the selected loop's lines
+  with "on the bar" / "pick-up" notes.
+- Tried on Drive In Drive Out, Change The World (live, re-timed lyrics: the long intro is real),
+  All The Right Friends, Every Time We Say Goodbye.
+- Known limits: line ends are estimated (next line, at most 2 bars) until the vocal part is
+  separated; the loop player doesn't pause Music yet; mp3 decoders may differ by a few ms.
+
 ## Build order (proposed)
 
 1. `tools/beats.py` + install Beat This!; run tests 1–3 on ~20 songs.

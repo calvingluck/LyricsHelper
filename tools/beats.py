@@ -76,11 +76,8 @@ def click_track(path, out, beats, downbeats):
                     "-c:a", "aac", "-b:a", "192k", out], input=mix.astype(np.float32).tobytes(), check=True)
 
 
-def main():
-    args = sys.argv[1:]
-    cpu = "--cpu" in args
-    click = args[args.index("--click") + 1] if "--click" in args else None
-    path = args[0]
+def analyze(path, cpu=False, click=None):
+    """Beats of one song as a dict (see the module docstring)."""
     t0 = time.time()
     if not os.path.exists(MODEL_PATH):
         os.makedirs(MODEL_DIR, exist_ok=True)
@@ -97,7 +94,13 @@ def main():
     if click:
         click_track(path, click, beats, downbeats)
     out["seconds"] = round(time.time() - t0, 1)
-    print(json.dumps(out))
+    return out
+
+
+def main():
+    args = sys.argv[1:]
+    click = args[args.index("--click") + 1] if "--click" in args else None
+    print(json.dumps(analyze(args[0], cpu="--cpu" in args, click=click)))
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ APP="build/Lyrics Helper.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -swift-version 5 -O -target arm64-apple-macos14.4 \
-  -framework Cocoa -framework SwiftUI -framework ServiceManagement -framework CoreAudio \
+  -framework Cocoa -framework SwiftUI -framework ServiceManagement -framework CoreAudio -framework AVFoundation \
   -o "$APP/Contents/MacOS/LyricsHelper" Sources/*.swift
 # Listening engine: whisper.cpp (Homebrew) transcribing audio handed over through a pipe.
 WH=/opt/homebrew/opt/whisper.cpp GG=/opt/homebrew/opt/ggml
@@ -19,6 +19,6 @@ else
   echo "whisper.cpp not installed: building without the listening engine"
 fi
 cp Info.plist "$APP/Contents/Info.plist"
-cp tools/anchor.py tools/suggest.py tools/align.py tools/worker.py tools/library.js tools/needs_remove.js tools/lyrics_field.js tools/vocals.py tools/recheck.py tools/better.py "$APP/Contents/Resources/"
+cp tools/anchor.py tools/suggest.py tools/align.py tools/worker.py tools/library.js tools/needs_remove.js tools/lyrics_field.js tools/vocals.py tools/recheck.py tools/better.py tools/beats.py tools/music.py tools/songmap.py "$APP/Contents/Resources/"
 codesign --force --sign - "$APP"
 echo "Built: $PWD/$APP"
