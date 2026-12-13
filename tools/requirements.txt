@@ -1,0 +1,11 @@
+# Python packages for tools/vocals.py, beats.py, music.py (demucs-venv). Pinned: update only
+# after the beat tests pass (DESIGN-mashup.md). Install: <venv>/bin/pip install -r tools/requirements.txt
+beat-this==1.1.0
+demucs==4.1.0
+einops==0.8.2
+julius==0.2.8
+numpy==2.5.5
+rotary-embedding-torch==0.9.2
+soxr==1.2.0
+torch==2.15.0
+torchaudio==2.11.1
