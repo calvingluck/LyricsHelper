@@ -8,6 +8,8 @@ import SwiftUI
 /// - Clicking the map plays the song in Music from that point.
 /// - ▶ on a loop plays it on repeat from the song's file (AVAudioEngine, sample-exact), pausing
 ///   Music first. Copy-protected (.m4p) songs can't be analysed or looped.
+/// - Choosing another loop while one plays queues it: the current loop goes on to its next good
+///   transition point (Recipe.transitions) and the new one takes over there.
 /// Lyric text is read from the song's own .lrc; the recipe holds only times.
 
 // MARK: Recipe (written by tools/songmap.py)
@@ -54,6 +56,17 @@ struct Recipe: Decodable {
     }
 
     func time(ofBar b: Int) -> Double { b < bars.count ? bars[b] : duration }
+
+    /// Bars (counted from the loop's start) where another loop can take over: every 4th bar, unless
+    /// a sung line crosses it (it may start a beat early or end a beat late, as in songmap.py), and
+    /// always the loop's end, where it would jump anyway.
+    func transitions(in loop: Loop) -> [Int] {
+        let beat = (loop.end - loop.start) / Double(max(1, loop.bars * (beatsPerBar ?? 4)))
+        return stride(from: 4, to: loop.bars, by: 4).filter { b in
+            let t = time(ofBar: loop.startBar + b)
+            return !lyrics.lines.contains { $0.t < t - beat && $0.end > t + beat }
+        } + [loop.bars]
+    }
 }
 
 // MARK: Model
@@ -71,12 +84,13 @@ final class SongMapModel: ObservableObject {
     @Published var message = ""
     @Published var selected: String?             // loop tag
     @Published var looping: String?              // loop tag playing on repeat
+    @Published var queued: String?               // loop tag that takes over at the next transition
+    @Published var queuedAfterBar = 0            // ... after this bar of the song
     var analyze: () -> Void = {}
     var playInMusic: (Double) -> Void = { _ in }
 
-    private let engine = AVAudioEngine()
-    private let player = AVAudioPlayerNode()
-    private var attached = false
+    private let player = LoopPlayer()
+    private var watch: Timer?
 
     var selectedLoop: Recipe.Loop? { recipe?.loops.first { $0.tag == selected } }
 
@@ -92,9 +106,30 @@ final class SongMapModel: ObservableObject {
         }
     }
 
+    /// The ▶ / ■ button: stops the playing loop, un-queues a waiting one, else plays or queues.
     func toggleLoop(_ loop: Recipe.Loop) {
         if looping == loop.tag { stopLoop(); return }
-        stopLoop()
+        if queued == loop.tag { cancelQueued(); return }
+        selected = loop.tag
+        guard let voice = readLoop(loop) else { return }
+        if looping != nil { queueLoop(loop, voice); return }
+        do {
+            try player.start(voice)
+            looping = loop.tag
+        } catch {
+            message = "Couldn't play the loop: \(error.localizedDescription)"
+        }
+    }
+
+    /// A click on a loop's row: selects it and, while another loop plays, queues it.
+    func choose(_ loop: Recipe.Loop) {
+        selected = loop.tag
+        guard looping != nil, queued != loop.tag else { return }
+        if looping == loop.tag { cancelQueued() }       // back to the playing one: stay on it
+        else if let voice = readLoop(loop) { queueLoop(loop, voice) }
+    }
+
+    private func readLoop(_ loop: Recipe.Loop) -> LoopPlayer.Voice? {
         do {
             let file = try AVAudioFile(forReading: URL(fileURLWithPath: songPath))
             let sr = file.processingFormat.sampleRate
@@ -103,28 +138,58 @@ final class SongMapModel: ObservableObject {
             guard count > 0, start + AVAudioFramePosition(count) <= file.length,
                   let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: count) else {
                 message = "That loop runs past the end of the file."
-                return
+                return nil
             }
             file.framePosition = start
             try file.read(into: buf, frameCount: count)
-            if !attached { engine.attach(player); attached = true }
-            engine.disconnectNodeOutput(player)
-            engine.connect(player, to: engine.mainMixerNode, format: file.processingFormat)
-            if !engine.isRunning { try engine.start() }
-            player.scheduleBuffer(buf, at: nil, options: .loops)
-            player.play()
-            looping = loop.tag
-            selected = loop.tag
+            guard buf.frameLength > 0 else { message = "That loop couldn't be read."; return nil }
             message = ""
+            return .init(tag: loop.tag, buffer: buf)
         } catch {
             message = "Couldn't play the loop: \(error.localizedDescription)"
+            return nil
         }
     }
 
+    private func queueLoop(_ loop: Recipe.Loop, _ voice: LoopPlayer.Voice) {
+        syncWithPlayer()        // a switch may have just happened
+        guard let r = recipe, let cur = r.loops.first(where: { $0.tag == looping }) else { return }
+        guard cur.tag != loop.tag else { return }
+        let sr = voice.buffer.format.sampleRate
+        let bars = r.transitions(in: cur)
+        let points = bars.map { Int((r.time(ofBar: cur.startBar + $0) - cur.start) * sr) }
+        guard let point = player.queue(voice, at: points, lead: Int(0.1 * sr)) else { return }
+        queued = loop.tag
+        queuedAfterBar = cur.startBar + (points.firstIndex(of: point).map { bars[$0] } ?? cur.bars)
+        watch?.invalidate()
+        let t = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncWithPlayer() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        watch = t
+    }
+
+    /// Notices that the queued loop has taken over.
+    private func syncWithPlayer() {
+        guard let q = queued, player.currentTag == q else { return }
+        looping = q
+        queued = nil
+        watch?.invalidate(); watch = nil
+        player.prune()
+    }
+
+    private func cancelQueued() {
+        player.cancelQueued()
+        syncWithPlayer()        // too late to cancel: it already took over
+        queued = nil
+        watch?.invalidate(); watch = nil
+    }
+
     func stopLoop() {
+        watch?.invalidate(); watch = nil
         player.stop()
-        if engine.isRunning { engine.stop() }
         looping = nil
+        queued = nil
     }
 }
 
@@ -216,7 +281,7 @@ struct SongMapView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("Loop suggestions").font(.headline)
-                Text("▶ plays a loop on repeat · click the map to play the song from there in Music")
+                Text("▶ plays a loop on repeat · click another loop to switch at the next phrase · click the map to play the song from there in Music")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if r.loops.isEmpty {
@@ -237,8 +302,10 @@ struct SongMapView: View {
             : "\(loop.lines) line\(loop.lines == 1 ? "" : "s")\(loop.repeatGroups.isEmpty ? "" : " (repeated)")"
         return HStack(spacing: 10) {
             Button { model.toggleLoop(loop) } label: {
-                Image(systemName: model.looping == loop.tag ? "stop.fill" : "play.fill").frame(width: 16)
+                Image(systemName: model.looping == loop.tag ? "stop.fill" : model.queued == loop.tag ? "clock.fill" : "play.fill")
+                    .frame(width: 16)
             }.buttonStyle(.borderless)
+                .help(model.looping == loop.tag ? "Stop" : model.queued == loop.tag ? "Don't switch to this loop" : "Play on repeat")
             Text(loop.tag).bold().foregroundStyle(MapColor.use(loop.use)).frame(width: 18)
             Text("Bars \(loop.startBar + 1)–\(loop.startBar + loop.bars)").frame(width: 100, alignment: .leading)
             Text("\(loop.bars) bars · \(Int(secs.rounded())) s").frame(width: 100, alignment: .leading)
@@ -250,12 +317,15 @@ struct SongMapView: View {
                 .help("How much the bar after the loop sounds like its first bar (chords, rhythm, level): high = the jump back is smooth.")
             Text(loop.loudness).frame(width: 60, alignment: .leading)
             Chip(loop.use.capitalizedFirst, MapColor.use(loop.use))
+            if model.queued == loop.tag {
+                Text("Next, after bar \(model.queuedAfterBar)").font(.caption.bold()).foregroundStyle(Color.accentColor)
+            }
             Spacer()
         }
         .padding(.vertical, 3).padding(.horizontal, 6)
         .background(model.selected == loop.tag ? Color.accentColor.opacity(0.18) : .clear)
         .contentShape(Rectangle())
-        .onTapGesture { model.selected = loop.tag }
+        .onTapGesture { model.choose(loop) }
     }
 
     private func linesPanel(_ r: Recipe, _ loop: Recipe.Loop) -> some View {
