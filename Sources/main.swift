@@ -107,6 +107,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var betterWindow: NSWindow?
     let songMap = SongMapModel()
     var songMapWindow: NSWindow?
+    let pairs = PairsModel()
+    var pairsWindow: NSWindow?
 
     func updateVisibility() {
         let show = wantWindow && (!autoHide || isPlaying || model.fullMode)
@@ -495,6 +497,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(musicLyricsItem())
         menu.addItem(betterItem())
         menu.addItem(menuItem("Song Map…", #selector(showSongMap)))
+        menu.addItem(menuItem("Mashup Finder…", #selector(showPairs)))
         menu.addItem(workerItem())
 
         menu.addItem(.separator())
@@ -886,6 +889,15 @@ if args.count > 1 {
             print(String(format: "click at %.4f s (want 20.0000), coverage %.3f, spread %.3f, clicks played %d",
                          at, h.coverage, spread, clicks.count))
             exit(abs(at - 20) < 0.03 && h.coverage > 0.95 ? 0 : 1)
+        case "--topics":            // lyric topics for the Mashup Finder (Mashup/topics.json)
+            exit(Topics.run(out: args.count > 2 ? URL(fileURLWithPath: args[2]) : Topics.url))
+        case "--pairs-snapshot":    // --pairs-snapshot PID PATH ARTIST TITLE OUT.png [vocals] : the Mashup Finder window as an image
+            guard args.count > 6 else { print("usage"); exit(2) }
+            _ = NSApplication.shared
+            PairsView.snapshot(pid: args[2], path: args[3], artist: args[4], title: args[5], out: URL(fileURLWithPath: args[6]),
+                               role: args.count > 7 ? .vocals : .music)
+        case "--mix-selftest":      // lining up two songs: speed, pitch and timing of the preview (no sound)
+            exit(PairMixer.selftest() ? 0 : 1)
         case "--loop-selftest":     // switching between loops at exact samples (no sound)
             exit(LoopPlayer.selftest() ? 0 : 1)
         case "--selftest":

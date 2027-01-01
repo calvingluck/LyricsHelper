@@ -19,6 +19,6 @@ else
   echo "whisper.cpp not installed: building without the listening engine"
 fi
 cp Info.plist "$APP/Contents/Info.plist"
-cp tools/anchor.py tools/suggest.py tools/align.py tools/worker.py tools/library.js tools/needs_remove.js tools/lyrics_field.js tools/vocals.py tools/recheck.py tools/better.py tools/beats.py tools/music.py tools/songmap.py "$APP/Contents/Resources/"
+cp tools/anchor.py tools/suggest.py tools/align.py tools/worker.py tools/library.js tools/needs_remove.js tools/lyrics_field.js tools/vocals.py tools/recheck.py tools/better.py tools/beats.py tools/music.py tools/songmap.py tools/mashup_scan.py tools/pairs.py "$APP/Contents/Resources/"
 codesign --force --sign - "$APP"
 echo "Built: $PWD/$APP"

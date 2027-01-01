@@ -76,6 +76,16 @@ def click_track(path, out, beats, downbeats):
                     "-c:a", "aac", "-b:a", "192k", out], input=mix.astype(np.float32).tobytes(), check=True)
 
 
+_trackers = {}
+
+
+def tracker_for(device):
+    """The model, loaded once per process (a library scan analyses many songs in one)."""
+    if device not in _trackers:
+        _trackers[device] = Audio2Beats(checkpoint_path=MODEL_PATH, device=device)
+    return _trackers[device]
+
+
 def analyze(path, cpu=False, click=None):
     """Beats of one song as a dict (see the module docstring)."""
     t0 = time.time()
@@ -85,8 +95,7 @@ def analyze(path, cpu=False, click=None):
         os.replace(MODEL_PATH + ".part", MODEL_PATH)
     device = "mps" if torch.backends.mps.is_available() and not cpu else "cpu"
     signal = decode(path)
-    tracker = Audio2Beats(checkpoint_path=MODEL_PATH, device=device)
-    beats, downbeats = tracker(signal.astype(np.float64), SR)
+    beats, downbeats = tracker_for(device)(signal.astype(np.float64), SR)
     beats, downbeats = np.asarray(beats, float), np.asarray(downbeats, float)
     out = dict(model=f"beat_this {MODEL_NAME}", version=version("beat-this"), device=device,
                duration=round(len(signal) / SR, 2), **summary(beats, downbeats),

@@ -15,7 +15,7 @@ import music
 
 APP = os.path.expanduser("~/Library/Application Support/LyricsHelper")
 RECIPES = os.path.join(APP, "Mashup", "recipes")
-RECIPE_VERSION = 1
+RECIPE_VERSION = 3   # 2: + bar_chroma, beat_low (for tools/pairs.py); 3: regular_bars
 
 
 # ---------- the song and its lyrics ----------
@@ -117,22 +117,51 @@ def bar_grid(beats, downbeats, duration):
     return np.array(db)
 
 
-def four_beat_bars(beats, downbeats, meter, line_times):
-    """Phrases are counted in 4-beat bars. When the tracker found 2-beat bars, pair them up,
-    choosing the pairing where most sung lines start near a bar line."""
-    if meter not in (1, 2) or len(downbeats) < 4:
+def regular_bars(beats, downbeats, meter, line_times):
+    """Bar starts as a steady count over the beats. Beat This! finds the beats reliably but may
+    mark 2-beat bars in one part of a song and 4-beat bars in another, which would make "4 bars"
+    mean different lengths. So each beat gets a place in the bar (1 2 3 4 1 2 ...) that agrees
+    best with its downbeats; the count may restart early (a real short bar) only when several
+    bars of downbeats ask for it, or where beats are missing. Phrases are counted in 4-beat bars:
+    2-beat bars are paired so that most sung lines start near a bar line."""
+    beats, downbeats = np.asarray(beats, float), np.asarray(downbeats, float)
+    if not meter or len(beats) < 8 or len(downbeats) < 2:
         return downbeats
-    step = 4 // meter
-    best, best_hits = downbeats, -1
-    for phase in range(step):
-        cand = downbeats[phase::step]
-        if len(line_times) == 0:
-            return cand
-        d = np.min(np.abs(np.subtract.outer(np.asarray(line_times), np.asarray(cand))), axis=1)
-        hits = int(np.sum(d < 0.35))
-        if hits > best_hits:
-            best, best_hits = cand, hits
-    return best
+    size = 4 if meter in (1, 2) else meter
+    n, gap = len(beats), float(np.median(np.diff(beats)))
+    down = np.min(np.abs(beats[:, None] - downbeats[None, :]), axis=1) < 0.25 * gap
+    gain = np.zeros((n, size))
+    gain[down] = -1.0
+    gain[down, 0] = 1.0
+    gain[~down, 0] = -0.5
+    if size == 4:                   # a mark on the 3 is only the 2-beat reading of the same bar
+        gain[down, 2] = 0.9 if meter == 2 else 0.5
+    if meter == 1:                  # every beat marked: the marks say nothing
+        gain[:] = 0.0
+    for t in line_times:
+        i = int(np.abs(beats - t).argmin())
+        if abs(beats[i] - t) < 0.35:
+            gain[i, 0] += 0.3
+    score, back = gain[0].copy(), np.zeros((n, size), int)
+    for i in range(1, n):
+        steady = abs((beats[i] - beats[i - 1]) / gap - 1) < 0.4
+        prev = np.roll(score, 1)                    # the next place in the bar
+        src = np.roll(np.arange(size), 1)
+        k = int(np.argmax(score))
+        restart = score[k] - (4.0 if steady else 0.5)
+        if steady:
+            if restart > prev[0]:
+                prev[0], src[0] = restart, k
+        else:                                       # beats missing: the count may resume anywhere
+            better = restart > prev
+            prev[better], src[better] = restart, k
+        back[i] = src
+        score = prev + gain[i]
+    place = np.zeros(n, int)
+    place[-1] = int(np.argmax(score))
+    for i in range(n - 1, 0, -1):
+        place[i - 1] = back[i][place[i]]
+    return beats[place == 0]
 
 
 def bar_of(t, bars):
@@ -227,18 +256,20 @@ def sections(lines, bars, duration):
 
 # ---------- per-bar audio features ----------
 def bar_features(x, bars, duration, beats_per_bar=4):
-    """Per bar: chroma (mean-removed, unit length), level, and the bar's energy pattern
-    (16 slices, mean-removed, unit length) for comparing rhythm."""
+    """Per bar: chroma (mean-removed, unit length), level, the bar's energy pattern (16 slices,
+    mean-removed, unit length) for comparing rhythm, and the plain chroma (shares of 1)."""
     frames, cfps = music.chroma(x, with_tuning="frames")
     half = 8192 / 2 / music.SR
     hop = int(music.SR * 0.05)
-    rms = np.sqrt(np.convolve(x.astype(np.float64) ** 2, np.ones(hop) / hop, mode="valid")[::hop])
+    m = len(x) // hop
+    rms = np.sqrt((x[: m * hop].astype(np.float64).reshape(m, hop) ** 2).mean(axis=1))
     feats = []
     edges = list(bars) + [duration]
     for a, b in zip(edges[:-1], edges[1:]):
         fa, fb = max(0, int((a - half) * cfps)), max(1, int((b - half) * cfps))
         c = frames[fa:max(fa + 1, fb)].mean(axis=0) if fa < len(frames) else np.zeros(12)
         r = rms[int(a / 0.05):max(int(a / 0.05) + 1, int(b / 0.05))]
+        plain = c
         c = c - c.mean()
         if len(r) >= 16:
             pat = np.array([seg.mean() for seg in np.array_split(r, 16)])
@@ -246,7 +277,7 @@ def bar_features(x, bars, duration, beats_per_bar=4):
             pat = np.zeros(16)
         pat = pat - pat.mean()
         feats.append((c / (np.linalg.norm(c) + 1e-9), float(r.mean()) if len(r) else 0.0,
-                      pat / (np.linalg.norm(pat) + 1e-9)))
+                      pat / (np.linalg.norm(pat) + 1e-9), plain))
     return feats
 
 
@@ -266,8 +297,8 @@ def score_loop(s, n, feats, lines, bars, steadiness, beat=0.5):
     end_bar = s + n
     if end_bar >= len(feats):
         return None
-    c0, r0, p0 = feats[s]
-    c1, r1, p1 = feats[end_bar]
+    c0, r0, p0 = feats[s][:3]
+    c1, r1, p1 = feats[end_bar][:3]
     chroma_sim = max(0.0, float(np.dot(c0, c1)))   # correlation of chord shapes, 0..1
     rhythm_sim = max(0.0, float(np.dot(p0, p1)))   # correlation of energy patterns, 0..1
     level_sim = max(0.0, 1 - abs(r0 - r1) / (max(r0, r1) + 1e-9))
@@ -329,8 +360,8 @@ def find_loops(secs, feats, lines, bars, steadiness, beat):
 
 
 # ---------- main ----------
-def build(arg, force=False, path=None, artist="", name=""):
-    song = find_song(arg, path, artist, name)
+def build(arg, force=False, path=None, artist="", name="", song=None):
+    song = song or find_song(arg, path, artist, name)
     os.makedirs(RECIPES, exist_ok=True)
     out_path = os.path.join(RECIPES, song["pid"] + ".json")
     if song["path"].endswith(".m4p"):
@@ -352,11 +383,12 @@ def build(arg, force=False, path=None, artist="", name=""):
     c, cents = music.chroma(x, with_tuning=True)
     key = music.key_of(c)
     cl = music.classic_bpm(*music.onset_envelope(x))
+    low = music.low_attacks(x, b["beats"]) if b["beats"] else np.zeros(0)
     checks = dict(classic_bpm=round(float(cl), 2), tempo_check=music.tempo_check(b["bpm"], cl),
-                  **music.downbeat_check(x, b["beats"], b["downbeats"], b["meter"]))
+                  **music.downbeat_check(x, b["beats"], b["downbeats"], b["meter"], low))
     print("sections and loops", flush=True)
     lrc = parse_lrc(lrc_path) if lrc_path else []
-    downbeats = four_beat_bars(np.array(b["beats"]), np.array(b["downbeats"]), b["meter"],
+    downbeats = regular_bars(b["beats"], b["downbeats"], b["meter"],
                                [t for t, x in lrc if norm(x)])
     bars = bar_grid(b["beats"], downbeats, duration)
     lines = lyric_lines(lrc, bars, duration) if lrc else []
@@ -381,6 +413,8 @@ def build(arg, force=False, path=None, artist="", name=""):
         key=key["key"], camelot=key["camelot"], key_confidence=key["key_confidence"],
         tuning_cents=round(cents, 1), checks=checks,
         beats=b["beats"], downbeats=b["downbeats"], bars=[round(float(v), 3) for v in bars],
+        bar_chroma=[[int(round(1000 * float(v))) for v in f[3]] for f in feats],
+        beat_low=[int(round(100 * float(v / (low.max() + 1e-9)))) for v in low],
         lyrics=dict(path=lrc_path, sha256=sha256(lrc_path) if lrc_path else None,
                     timing=lyric_timing(song["pid"]) if lrc_path else None, lines=lines),
         sections=secs, loops=loops, loudness=dict(step=0.25, values=loudness_curve(x)),

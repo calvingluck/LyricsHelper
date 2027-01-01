@@ -88,6 +88,7 @@ final class SongMapModel: ObservableObject {
     @Published var queuedAfterBar = 0            // ... after this bar of the song
     var analyze: () -> Void = {}
     var playInMusic: (Double) -> Void = { _ in }
+    var pauseMusic: () -> Void = {}
 
     private let player = LoopPlayer()
     private var watch: Timer?
@@ -113,6 +114,7 @@ final class SongMapModel: ObservableObject {
         selected = loop.tag
         guard let voice = readLoop(loop) else { return }
         if looping != nil { queueLoop(loop, voice); return }
+        pauseMusic()
         do {
             try player.start(voice)
             looping = loop.tag
@@ -468,6 +470,7 @@ extension AppDelegate {
         m.songPath = currentSongPath
         m.load()
         m.analyze = { [weak self] in self?.runSongMap() }
+        m.pauseMusic = { [weak self] in self?.pairs.stop(); self?.music.pause() }
         m.playInMusic = { [weak self, weak m] t in
             guard let self, let m else { return }
             m.stopLoop()

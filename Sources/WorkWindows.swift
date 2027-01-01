@@ -1,6 +1,6 @@
 import Cocoa
 
-/// The windows you work in (Song Map, Timing Check Results, Suggested Lyric Fixes, Needs Better
+/// The windows you work in (Song Map, Mashup Finder, Timing Check Results, Suggested Lyric Fixes, Needs Better
 /// Lyrics). While any is open, hidden or minimized included, the app is in Command-Tab and the
 /// Dock; when the last one closes it is menu-bar only again. The floating lyrics window doesn't
 /// count: it stays up all the time.

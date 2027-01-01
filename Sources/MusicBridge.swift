@@ -135,6 +135,11 @@ final class MusicBridge {
         """, cache: false) != nil
     }
 
+    /// Pauses Music if it is playing (before a loop or a mix is played from the files).
+    func pause() {
+        _ = run("tell application \"Music\" to if player state is playing then pause")
+    }
+
     /// Plays a library song (by persistent ID) from `position` seconds.
     @discardableResult
     func play(persistentID pid: String, at position: Double) -> Bool {

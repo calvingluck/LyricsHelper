@@ -152,15 +152,21 @@ def _phase_scores(vals, meter):
     return (s - s.min()) / span if span > 0 else np.zeros(meter), span / (abs(s).mean() + 1e-9)
 
 
-def downbeat_check(x, beats, downbeats, meter):
+def low_attacks(x, beats):
+    """Strength of the low-end attack (kick, bass) at each beat."""
+    env, fps = onset_envelope(x, low_only=True)
+    idx = [onset_index(b, fps) for b in beats]
+    return np.array([env[max(0, i - 2): i + 3].max() if 0 <= i < len(env) else 0.0 for i in idx])
+
+
+def downbeat_check(x, beats, downbeats, meter, low=None):
     """Which beat of the bar starts it? Two classic clues, compared with Beat This!:
     low-end attacks (kick, bass) and chord changes (harmony tends to change on the 1)."""
-    if not meter or len(beats) < 4 * meter or not len(downbeats):
+    if not meter or meter < 2 or len(beats) < 4 * meter or not len(downbeats):
         return dict(downbeat_check="unclear", downbeat_margin=None)
     beats = np.asarray(beats)
-    env, fps = onset_envelope(x, low_only=True)
-    low = np.array([env[max(0, onset_index(b, fps) - 2): max(0, onset_index(b, fps)) + 3].max()
-                    if 0 <= onset_index(b, fps) < len(env) else 0 for b in beats])
+    if low is None:
+        low = low_attacks(x, beats)
     frames, cfps = chroma(x, with_tuning="frames")
     half = 8192 / 2 / SR  # chroma frame k is centred at k / cfps + half
 

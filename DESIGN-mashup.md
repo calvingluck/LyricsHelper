@@ -131,7 +131,39 @@ song's music. Personal listening only. Decided 2026-12-12. Mockups:
 - Tried on Drive In Drive Out, Change The World (live, re-timed lyrics: the long intro is real),
   All The Right Friends, Every Time We Say Goodbye.
 - Known limits: line ends are estimated (next line, at most 2 bars) until the vocal part is
-  separated; the loop player doesn't pause Music yet; mp3 decoders may differ by a few ms.
+  separated; mp3 decoders may differ by a few ms.
+
+## Step 4: Mashup Finder (built 2026-12-31; not yet tried by the user)
+
+- **Library scan** `tools/mashup_scan.py` (window: "Analyse Library"): a recipe per song, 3 at a
+  time, ~2 s a song; resumable; progress in `Mashup/scan.json`; waits on battery; leaves out
+  `.m4p`, video, spoken word and files over 15 minutes.
+- **Recipe version 3:** adds notes per bar (`bar_chroma`) and low-end attack per beat (`beat_low`).
+  **Bars are now a steady count over the beats** (`regular_bars`): Beat This! often marks stray
+  2-beat bars inside steady 4/4, so "4 bars" had different lengths. 4-bar runs with the right number
+  of beats went from 67% to 84% (140 songs); a real short bar is still allowed.
+- **Topics** `Sources/Topics.swift` (`LyricsHelper --topics`) -> `Mashup/topics.json`: Apple's English
+  sentence embedding averaged over a song's different lines, plus word counts (no lines are saved).
+  2,041 songs have one; songs not in English or under 6 lines don't. The number shown is a percentile
+  of random pairs in the library. Check: same title by another artist scores 90+ in 78% of 194 cases
+  (median 100; some are different songs with the same title).
+- **Pairs** `tools/pairs.py PID [--role vocals]`: best loop + sung passage of every two songs.
+  - Key check: notes of both passages bar by bar, shifts -2..+2, limit 0.40. Calibration on 40 songs:
+    a song's own loop + chorus passes 89%, the same a semitone off 2%, a tritone off 1%.
+  - Beat check: one speed change for the whole loop, drift <= 20 ms, no missing beat, both songs
+    steady within 2%, same beats per bar.
+  - "ONE" hint when the low-end attacks line up better on another beat (a note, never a failure).
+  - Fit = 40% key, 35% speed, 25% topic, small bonuses for length, chorus, loop without singing.
+- **Window** `Sources/Pairs.swift` ("Mashup Finder…", for the current song, both directions): red pairs
+  with reasons; "Clashes, Hide It" / "Sounds Fine" (also on passing pairs, to catch misses) saved in
+  `pair-review.json` with the measurements. `--pairs-snapshot` draws the window to a PNG.
+- **Rough preview** `Sources/PairMixer.swift`: both full recordings together, in memory (time-pitch).
+  `--mix-selftest`: clicks land within 6 ms at 0.90–1.10x, ±200 cents, 22–48 kHz. On 11 real pairs Beat
+  This! heard the two parts' beats 0–20 ms apart (median; its grid is 20 ms); the worst pair had 10%
+  of its beats over 56 ms apart.
+- A loop or preview now pauses Music first.
+- Limits: the key check hears the singing song's instruments too until step 5; songs without synced
+  lyrics can give music but not singing, and their loops may contain singing.
 
 ## Build order (proposed)
 
