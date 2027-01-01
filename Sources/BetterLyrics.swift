@@ -439,7 +439,6 @@ extension AppDelegate {
             w.center()
             betterWindow = w
         }
-        NSApp.activate(ignoringOtherApps: true)
-        betterWindow?.makeKeyAndOrderFront(nil)
+        if let w = betterWindow { WorkWindows.show(w) }
     }
 }

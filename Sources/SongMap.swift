@@ -483,8 +483,7 @@ extension AppDelegate {
             w.center()
             songMapWindow = w
         }
-        NSApp.activate(ignoringOtherApps: true)
-        songMapWindow?.makeKeyAndOrderFront(nil)
+        if let w = songMapWindow { WorkWindows.show(w) }
         if m.recipe == nil && !m.running && !currentSongPath.lowercased().hasSuffix(".m4p") { runSongMap() }
         if currentSongPath.lowercased().hasSuffix(".m4p") {
             m.message = "This song is copy-protected (.m4p), so its file can't be analysed."

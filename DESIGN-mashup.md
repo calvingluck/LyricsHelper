@@ -122,6 +122,8 @@ song's music. Personal listening only. Decided 2026-12-12. Mockups:
   there's no recipe; lanes (sections, lyric lines, loudness, bars, loops); click = play in Music
   from there; ▶ loops from the file with AVAudioEngine (sample-exact); the selected loop's lines
   with "on the bar" / "pick-up" notes.
+- While this or another work window (timing results, lyric fixes, better lyrics) is open the app is
+  in Command-Tab and the Dock; closing the last one makes it menu-bar only (`WorkWindows.swift`).
 - Choosing another loop while one plays (its row or ▶) queues it: the current loop plays on to the
   next 4-bar phrase boundary, skipping any that a sung line crosses, or to its end, and the new one
   starts there from its first bar with a 5 ms crossfade (`Sources/LoopPlayer.swift`, an

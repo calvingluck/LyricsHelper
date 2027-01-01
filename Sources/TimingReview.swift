@@ -536,7 +536,6 @@ extension AppDelegate {
             if !w.setFrameUsingName("TimingReview") { w.center() }
             timingWindow = w
         }
-        NSApp.activate(ignoringOtherApps: true)
-        timingWindow?.makeKeyAndOrderFront(nil)
+        if let w = timingWindow { WorkWindows.show(w) }
     }
 }

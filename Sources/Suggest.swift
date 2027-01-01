@@ -381,7 +381,6 @@ extension AppDelegate {
             w.center()
             suggestWindow = w
         }
-        NSApp.activate(ignoringOtherApps: true)
-        suggestWindow?.makeKeyAndOrderFront(nil)
+        if let w = suggestWindow { WorkWindows.show(w) }
     }
 }
